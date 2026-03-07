@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, computed, reactive } from "vue";
 import { roadmap } from "~/data/roadmap";
 import {
   resourceSections,
@@ -7,14 +8,13 @@ import {
   jobChecklist,
   salaryOutlook
 } from "~/data/extras";
-import type { RoadmapPhase } from "~/types/roadmap";
-import type { JobChecklistGroup, InterviewSection, ProjectTemplate, ResourceItem } from "~/types/content";
+import type { JobChecklistGroup, InterviewSection, ProjectTemplate, ResourceItem, ResourceSection } from "~/types/content";
+import { useProgress } from "~/composables/useProgress";
+import { useResources } from "~/composables/useResources";
 
 const { progress, notes, resetAll } = useProgress();
 const { userResources, addResource, removeResource } = useResources();
 
-const query = ref("");
-const selectedPhase = ref("all");
 const showNotes = ref(true);
 const pace = ref("standard");
 
@@ -26,8 +26,6 @@ const paceOptions = [
 
 const menuItems = [
   { label: "总览", href: "#overview" },
-  { label: "筛选", href: "#filters" },
-  { label: "路线", href: "#roadmap" },
   { label: "薪资", href: "#salary" },
   { label: "资源", href: "#resources" },
   { label: "项目模板", href: "#projects" },
@@ -35,46 +33,6 @@ const menuItems = [
   { label: "求职清单", href: "#jobs" },
   { label: "里程碑", href: "#milestones" }
 ];
-
-const phaseOptions = computed(() => [
-  { label: "全部阶段", value: "all" },
-  ...roadmap.phases.map((phase) => ({ label: phase.title, value: phase.id }))
-]);
-
-const normalizedQuery = computed(() => query.value.trim().toLowerCase());
-
-const filteredPhases = computed<RoadmapPhase[]>(() => {
-  const base =
-    selectedPhase.value === "all"
-      ? roadmap.phases
-      : roadmap.phases.filter((phase) => phase.id === selectedPhase.value);
-
-  if (!normalizedQuery.value) return base;
-
-  return base
-    .map((phase) => ({
-      ...phase,
-      tasks: phase.tasks.filter((task) => {
-        const haystack = `${task.title} ${task.detail ?? ""}`.toLowerCase();
-        return haystack.includes(normalizedQuery.value);
-      })
-    }))
-    .filter((phase) => phase.tasks.length > 0);
-});
-
-const allTasks = computed(() => roadmap.phases.flatMap((phase) => phase.tasks));
-
-const completedCount = computed(() =>
-  allTasks.value.filter((task) => progress.value[task.id]).length
-);
-
-const totalCount = computed(() => allTasks.value.length);
-
-const completionPercent = computed(() =>
-  totalCount.value === 0
-    ? 0
-    : Math.round((completedCount.value / totalCount.value) * 100)
-);
 
 const jobKey = (groupId: string, index: number) => `job-${groupId}-${index}`;
 const interviewKey = (sectionId: string, index: number) => `int-${sectionId}-${index}`;
@@ -85,26 +43,26 @@ const projectTaskKey = (projectId: string, index: number) =>
 const resourceNoteKey = (sectionId: string) => `res-note-${sectionId}`;
 
 const jobTotalCount = computed(() =>
-  jobChecklist.reduce((sum, group) => sum + group.items.length, 0)
+  jobChecklist.reduce((sum: number, group: JobChecklistGroup) => sum + group.items.length, 0)
 );
 
 const jobCompletedCount = computed(() =>
   jobChecklist.reduce(
-    (sum, group) =>
-      sum + group.items.filter((_, index) => progress.value[jobKey(group.id, index)]).length,
+    (sum: number, group: JobChecklistGroup) =>
+      sum + group.items.filter((_item: string, index: number) => progress.value[jobKey(group.id, index)]).length,
     0
   )
 );
 
 const interviewTotalCount = computed(() =>
-  interviewBank.reduce((sum, section) => sum + section.questions.length, 0)
+  interviewBank.reduce((sum: number, section: InterviewSection) => sum + section.questions.length, 0)
 );
 
 const interviewCompletedCount = computed(() =>
   interviewBank.reduce(
-    (sum, section) =>
+    (sum: number, section: InterviewSection) =>
       sum +
-        section.questions.filter((_, index) => progress.value[interviewKey(section.id, index)])
+        section.questions.filter((_question: string, index: number) => progress.value[interviewKey(section.id, index)])
           .length,
     0
   )
@@ -112,30 +70,29 @@ const interviewCompletedCount = computed(() =>
 
 const projectTotalCount = computed(() =>
   projectTemplates.reduce(
-    (sum, project) => sum + project.deliverables.length + (project.tasks?.length ?? 0),
+    (sum: number, project: ProjectTemplate) => sum + project.deliverables.length + (project.tasks?.length ?? 0),
     0
   )
 );
 
 const projectCompletedCount = computed(() =>
-  projectTemplates.reduce((sum, project) => {
+  projectTemplates.reduce((sum: number, project: ProjectTemplate) => {
     const deliverablesDone = project.deliverables.filter(
-      (_, index) => progress.value[projectDeliverableKey(project.id, index)]
+      (_deliverable: string, index: number) => progress.value[projectDeliverableKey(project.id, index)]
     ).length;
     const tasksDone = (project.tasks ?? []).filter(
-      (_, index) => progress.value[projectTaskKey(project.id, index)]
+      (_task: string, index: number) => progress.value[projectTaskKey(project.id, index)]
     ).length;
     return sum + deliverablesDone + tasksDone;
   }, 0)
 );
 
 const overallTotalCount = computed(
-  () => totalCount.value + jobTotalCount.value + interviewTotalCount.value + projectTotalCount.value
+  () => jobTotalCount.value + interviewTotalCount.value + projectTotalCount.value
 );
 
 const overallCompletedCount = computed(
   () =>
-    completedCount.value +
     jobCompletedCount.value +
     interviewCompletedCount.value +
     projectCompletedCount.value
@@ -147,23 +104,16 @@ const overallCompletionPercent = computed(() =>
     : Math.round((overallCompletedCount.value / overallTotalCount.value) * 100)
 );
 
-const getPhaseStats = (phase: RoadmapPhase) => {
-  const total = phase.tasks.length;
-  const done = phase.tasks.filter((task) => progress.value[task.id]).length;
-  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
-  return { total, done, percent };
-};
-
 const getJobStats = (group: JobChecklistGroup) => {
   const total = group.items.length;
-  const done = group.items.filter((_, index) => progress.value[jobKey(group.id, index)]).length;
+  const done = group.items.filter((_item: string, index: number) => progress.value[jobKey(group.id, index)]).length;
   const percent = total === 0 ? 0 : Math.round((done / total) * 100);
   return { total, done, percent };
 };
 
 const getInterviewStats = (section: InterviewSection) => {
   const total = section.questions.length;
-  const done = section.questions.filter((_, index) => progress.value[interviewKey(section.id, index)])
+  const done = section.questions.filter((_question: string, index: number) => progress.value[interviewKey(section.id, index)])
     .length;
   const percent = total === 0 ? 0 : Math.round((done / total) * 100);
   return { total, done, percent };
@@ -173,9 +123,9 @@ const getProjectStats = (project: ProjectTemplate) => {
   const total = project.deliverables.length + (project.tasks?.length ?? 0);
   const done =
     project.deliverables.filter(
-      (_, index) => progress.value[projectDeliverableKey(project.id, index)]
+      (_deliverable: string, index: number) => progress.value[projectDeliverableKey(project.id, index)]
     ).length +
-    (project.tasks ?? []).filter((_, index) => progress.value[projectTaskKey(project.id, index)])
+    (project.tasks ?? []).filter((_task: string, index: number) => progress.value[projectTaskKey(project.id, index)])
       .length;
   const percent = total === 0 ? 0 : Math.round((done / total) * 100);
   return { total, done, percent };
@@ -208,10 +158,10 @@ const ensureResourceForm = (sectionId: string) => {
   };
 };
 
-resourceSections.forEach((section) => ensureResourceForm(section.id));
+resourceSections.forEach((section: ResourceSection) => ensureResourceForm(section.id));
 
 const getResourceItems = (sectionId: string) => {
-  const baseItems = resourceSections.find((section) => section.id === sectionId)?.items ?? [];
+  const baseItems = resourceSections.find((section: ResourceSection) => section.id === sectionId)?.items ?? [];
   const extraItems = userResources.value[sectionId] ?? [];
   return { baseItems, extraItems };
 };
@@ -251,12 +201,6 @@ const updateTags = (sectionId: string, value: string) => {
 
 <template>
   <UContainer class="page">
-    <nav class="top-nav">
-      <div class="menu">
-        <a v-for="item in menuItems" :key="item.href" :href="item.href">{{ item.label }}</a>
-      </div>
-    </nav>
-
     <section id="overview" class="hero">
       <div>
         <div class="badge-row">
@@ -273,9 +217,6 @@ const updateTags = (sectionId: string, value: string) => {
         <h2 style="margin: 10px 0 6px">{{ overallCompletionPercent }}% 完成</h2>
         <UProgress :value="overallCompletionPercent" size="lg" color="orange" />
         <div class="actions-row" style="margin-top: 16px">
-          <UBadge color="orange" variant="subtle">
-            路线 {{ completedCount }}/{{ totalCount }}
-          </UBadge>
           <UBadge color="cyan" variant="subtle">
             项目 {{ projectCompletedCount }}/{{ projectTotalCount }}
           </UBadge>
@@ -294,10 +235,6 @@ const updateTags = (sectionId: string, value: string) => {
           <div class="summary-card">
             <h3>节奏建议</h3>
             <p>{{ paceHint }}</p>
-          </div>
-          <div class="summary-card">
-            <h3>路线完成度</h3>
-            <p>{{ completionPercent }}%</p>
           </div>
           <div class="summary-card">
             <h3>全部条目</h3>
@@ -322,73 +259,12 @@ const updateTags = (sectionId: string, value: string) => {
           <p style="margin: 10px 0 0; color: var(--muted)">{{ paceHint }}</p>
         </UCard>
         <UCard>
-          <p class="tag">阶段筛选</p>
-          <USelect v-model="selectedPhase" :options="phaseOptions" option-attribute="label" />
-          <p style="margin: 10px 0 0; color: var(--muted)">只看当前阶段的任务</p>
-        </UCard>
-        <UCard>
-          <p class="tag">关键词搜索</p>
-          <UInput v-model="query" placeholder="搜索 Solidity、NFT、Rollup…" />
-          <p style="margin: 10px 0 0; color: var(--muted)">支持标题与描述</p>
-        </UCard>
-        <UCard>
           <p class="tag">补充内容</p>
           <div class="actions-row" style="margin-top: 8px">
             <USwitch v-model="showNotes" />
             <span style="color: var(--muted)">显示编辑区</span>
           </div>
           <p style="margin: 10px 0 0; color: var(--muted)">可以添加资料链接或笔记</p>
-        </UCard>
-      </div>
-    </section>
-
-    <section id="roadmap" class="section">
-      <h2 class="section-title">学习路线</h2>
-      <div class="task-grid">
-        <div v-for="phase in filteredPhases" :key="phase.id" class="phase-card">
-          <div class="phase-header">
-            <div>
-              <h3 class="phase-title">{{ phase.title }}</h3>
-              <p class="phase-meta">{{ phase.duration }} · {{ phase.goal }}</p>
-            </div>
-            <div class="phase-progress">
-              <UBadge color="orange" variant="subtle">
-                {{ getPhaseStats(phase).done }}/{{ getPhaseStats(phase).total }}
-              </UBadge>
-              <UProgress :value="getPhaseStats(phase).percent" color="orange" />
-            </div>
-          </div>
-
-          <div v-if="phase.valueTips?.length" class="value-tips">
-            <p class="tag">就业价值</p>
-            <ul class="timeline compact">
-              <li v-for="tip in phase.valueTips" :key="tip">{{ tip }}</li>
-            </ul>
-          </div>
-
-          <div class="task-grid">
-            <div v-for="task in phase.tasks" :key="task.id" class="task-card">
-              <div class="task-head">
-                <UCheckbox v-model="progress[task.id]" />
-                <div>
-                  <p class="task-title">{{ task.title }}</p>
-                  <p v-if="task.detail" class="task-detail">{{ task.detail }}</p>
-                </div>
-              </div>
-              <div v-if="showNotes" class="task-notes">
-                <label>补充内容 / 链接</label>
-                <UTextarea
-                  v-model="notes[task.id]"
-                  :rows="5"
-                  class="note-area"
-                  placeholder="写下你找到的课程、博客、文档链接，或自己的学习笔记。"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-        <UCard v-if="filteredPhases.length === 0">
-          <p>没有匹配的任务，试试换个关键词或阶段。</p>
         </UCard>
       </div>
     </section>

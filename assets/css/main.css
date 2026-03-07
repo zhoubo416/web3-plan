@@ -34,44 +34,7 @@ body,
 }
 
 .page {
-  padding: 32px 0 96px;
-}
-
-.top-nav {
-  position: sticky;
-  top: 16px;
-  z-index: 20;
-  margin: 0 auto 28px;
-  padding: 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 12px 30px rgba(26, 26, 26, 0.08);
-}
-
-.menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: center;
-}
-
-.menu a {
-  text-decoration: none;
-  color: var(--ink);
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  font-size: 0.9rem;
-  background: #fff;
-  transition: all 0.2s ease;
-}
-
-.menu a:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  transform: translateY(-1px);
+  padding: 0;
 }
 
 .hero {
