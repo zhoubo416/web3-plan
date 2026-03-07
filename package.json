@@ -9,6 +9,16 @@
   },
   "dependencies": {
     "@nuxt/ui": "^2.16.0",
-    "nuxt": "^3.12.4"
+    "@prisma/adapter-pg": "^7.4.2",
+    "@types/lodash.debounce": "^4.0.9",
+    "lodash.debounce": "^4.0.8",
+    "nuxt": "^3.12.4",
+    "pg": "^8.20.0"
+  },
+  "devDependencies": {
+    "@prisma/client": "^7.4.2",
+    "@types/node": "^25.3.5",
+    "@types/pg": "^8.18.0",
+    "prisma": "^7.4.2"
   }
 }

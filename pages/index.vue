@@ -9,11 +9,12 @@ import {
   salaryOutlook
 } from "~/data/extras";
 import type { JobChecklistGroup, InterviewSection, ProjectTemplate, ResourceItem, ResourceSection } from "~/types/content";
+import type { RoadmapPhase, RoadmapTask } from "~/types/roadmap";
 import { useProgress } from "~/composables/useProgress";
 import { useResources } from "~/composables/useResources";
 
-const { progress, notes, resetAll } = useProgress();
-const { userResources, addResource, removeResource } = useResources();
+const { progress, notes, resetAll } = await useProgress();
+const { userResources, addResource, removeResource } = await useResources();
 
 const showNotes = ref(true);
 const pace = ref("standard");
@@ -145,12 +146,12 @@ const salaryTarget = computed(() => {
   return targets[2] ?? targets[1] ?? targets[0];
 });
 
-const resourceForms = reactive<Record<string, ResourceItem>>({});
+type ResourceForm = Omit<ResourceItem, "id" | "sectionId">;
+const resourceForms = reactive<Record<string, ResourceForm>>({});
 
 const ensureResourceForm = (sectionId: string) => {
   if (resourceForms[sectionId]) return;
   resourceForms[sectionId] = {
-    id: "",
     title: "",
     url: "",
     summary: "",
@@ -165,6 +166,16 @@ const getResourceItems = (sectionId: string) => {
   const extraItems = userResources.value[sectionId] ?? [];
   return { baseItems, extraItems };
 };
+
+const phaseNotes = computed<{ id: string; title: string; tasks: RoadmapTask[] }[]>(() =>
+  roadmap.phases.map((p: RoadmapPhase) => ({
+    id: p.id,
+    title: p.title,
+    tasks: p.tasks.filter((t: RoadmapTask) => notes.value[t.id])
+  }))
+);
+
+const noteEntries = computed(() => Object.entries(notes).map(([id, text]) => ({ id, text })));
 
 const submitResource = (sectionId: string) => {
   ensureResourceForm(sectionId);
@@ -182,7 +193,6 @@ const submitResource = (sectionId: string) => {
   });
 
   resourceForms[sectionId] = {
-    id: "",
     title: "",
     url: "",
     summary: "",
@@ -536,6 +546,36 @@ const updateTags = (sectionId: string, value: string) => {
             >
               <UCheckbox v-model="progress[interviewKey(section.id, index)]" />
               <p>{{ question }}</p>
+              <div v-if="showNotes" style="width: 100%; margin-top: 6px">
+                <UTextarea
+                  v-model="notes[interviewKey(section.id, index)]"
+                  :rows="3"
+                  placeholder="记录要点或参考链接"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="phase-notes" class="section">
+      <div class="section-head">
+        <h2 class="section-title">阶段笔记概览</h2>
+        <p>显示你在各阶段任务下填写的笔记。</p>
+      </div>
+      <div v-if="showNotes" class="task-grid">
+        <div v-for="phase in roadmap.phases" :key="phase.id" class="phase-card">
+          <div class="phase-header">
+            <div>
+              <h3 class="phase-title">{{ phase.title }}</h3>
+              <p class="phase-meta">仅显示已填写的任务笔记</p>
+            </div>
+          </div>
+          <div class="resource-list">
+            <div v-for="t in phase.tasks" :key="t.id" v-if="notes[t.id]">
+              <p class="tag">{{ t.title }}</p>
+              <p style="margin: 6px 0 0; color: var(--muted)">{{ notes[t.id] }}</p>
             </div>
           </div>
         </div>
@@ -565,6 +605,13 @@ const updateTags = (sectionId: string, value: string) => {
             <div v-for="(item, index) in group.items" :key="item" class="check-item">
               <UCheckbox v-model="progress[jobKey(group.id, index)]" />
               <p>{{ item }}</p>
+              <div v-if="showNotes" style="width: 100%; margin-top: 6px">
+                <UTextarea
+                  v-model="notes[jobKey(group.id, index)]"
+                  :rows="3"
+                  placeholder="补充说明或链接"
+                />
+              </div>
             </div>
           </div>
         </div>

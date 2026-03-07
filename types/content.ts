@@ -4,6 +4,17 @@ export type ResourceItem = {
   url: string;
   summary: string;
   tags: string[];
+  sectionId: string; // Add sectionId to ResourceItem
+};
+
+export type ProgressItem = {
+  id: string;
+  userId?: string;
+  itemId: string;
+  type: string;
+  value: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ResourceSection = {

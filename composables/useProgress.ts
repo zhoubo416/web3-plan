@@ -1,57 +1,75 @@
-import { onMounted, watch } from "vue";
+import { watch, ref } from "vue";
+import { useAsyncData } from "nuxt/app";
+import type { ProgressItem } from "~/types/content";
+import debounce from "lodash.debounce"; // Import debounce
 
-const PROGRESS_KEY = "web3-roadmap-progress-v1";
-const NOTES_KEY = "web3-roadmap-notes-v1";
+export const useProgress = async () => {
+  const progress = ref<Record<string, boolean>>({});
+  const notes = ref<Record<string, string>>({});
+  const ready = ref(false);
 
-export const useProgress = () => {
-  const progress = useState<Record<string, boolean>>("roadmap-progress", () => ({}));
-  const notes = useState<Record<string, string>>("roadmap-notes", () => ({}));
-
-  const loadFromStorage = () => {
-    if (!process.client) return;
-
-    try {
-      const stored = localStorage.getItem(PROGRESS_KEY);
-      if (stored) {
-        progress.value = JSON.parse(stored) as Record<string, boolean>;
+  const { data } = await useAsyncData("progress-initial", () =>
+    $fetch<ProgressItem[]>("/api/progress"), { server: true }
+  );
+  if (data.value) {
+    const newProgress: Record<string, boolean> = {};
+    const newNotes: Record<string, string> = {};
+    data.value.forEach((item: ProgressItem) => {
+      if (item.type === "progress") {
+        newProgress[item.itemId] = item.value === "true";
+      } else if (item.type === "note") {
+        newNotes[item.itemId] = item.value;
       }
-    } catch {
-      progress.value = {};
-    }
+    });
+    progress.value = newProgress;
+    notes.value = newNotes;
+  }
+  ready.value = typeof window !== "undefined";
 
-    try {
-      const storedNotes = localStorage.getItem(NOTES_KEY);
-      if (storedNotes) {
-        notes.value = JSON.parse(storedNotes) as Record<string, string>;
-      }
-    } catch {
-      notes.value = {};
-    }
+  const saveProgressToDb = async (itemId: string, value: boolean) => {
+    await $fetch("/api/progress", {
+      method: "POST",
+      body: { itemId, type: "progress", value: String(value) }
+    });
   };
 
-  const persistProgress = () => {
-    if (!process.client) return;
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress.value));
+  const saveNoteToDb = async (itemId: string, value: string) => {
+    await $fetch("/api/progress", {
+      method: "POST",
+      body: { itemId, type: "note", value }
+    });
   };
 
-  const persistNotes = () => {
-    if (!process.client) return;
-    localStorage.setItem(NOTES_KEY, JSON.stringify(notes.value));
-  };
+  // Debounced versions of the save functions
+  const debouncedSaveProgress = debounce(saveProgressToDb, 500);
+  const debouncedSaveNote = debounce(saveNoteToDb, 500);
 
-  const resetAll = () => {
+  const resetAll = async () => {
     progress.value = {};
     notes.value = {};
-    persistProgress();
-    persistNotes();
   };
 
-  onMounted(() => {
-    loadFromStorage();
-  });
+  watch(
+    progress,
+    (newProgress) => {
+      if (!ready.value) return;
+      for (const itemId in newProgress) {
+        debouncedSaveProgress(itemId, newProgress[itemId]);
+      }
+    },
+    { deep: true }
+  );
 
-  watch(progress, () => persistProgress(), { deep: true });
-  watch(notes, () => persistNotes(), { deep: true });
+  watch(
+    notes,
+    (newNotes) => {
+      if (!ready.value) return;
+      for (const itemId in newNotes) {
+        debouncedSaveNote(itemId, newNotes[itemId]);
+      }
+    },
+    { deep: true }
+  );
 
   return {
     progress,

@@ -1,62 +1,62 @@
-import { onMounted, watch } from "vue";
+import { ref } from "vue";
+import { useAsyncData } from "nuxt/app";
 import type { ResourceItem } from "~/types/content";
+import debounce from "lodash.debounce"; // Import debounce
 
-const RESOURCES_KEY = "web3-roadmap-resources-v1";
+export const useResources = async () => {
+  const userResources = ref<Record<string, ResourceItem[]>>({});
 
-export const useResources = () => {
-  const userResources = useState<Record<string, ResourceItem[]>>(
-    "roadmap-user-resources",
-    () => ({})
+  const { data } = await useAsyncData("resources-initial", () =>
+    $fetch<ResourceItem[]>("/api/resources"), { server: true }
   );
-
-  const loadFromStorage = () => {
-    if (!process.client) return;
-
-    try {
-      const stored = localStorage.getItem(RESOURCES_KEY);
-      if (stored) {
-        userResources.value = JSON.parse(stored) as Record<string, ResourceItem[]>;
+  if (data.value) {
+    const newResources: Record<string, ResourceItem[]> = {};
+    data.value.forEach((item: ResourceItem) => {
+      if (!newResources[item.sectionId]) {
+        newResources[item.sectionId] = [];
       }
-    } catch {
-      userResources.value = {};
-    }
-  };
+      newResources[item.sectionId].push(item);
+    });
+    userResources.value = newResources;
+  }
 
-  const persistResources = () => {
-    if (!process.client) return;
-    localStorage.setItem(RESOURCES_KEY, JSON.stringify(userResources.value));
-  };
-
-  const addResource = (sectionId: string, item: Omit<ResourceItem, "id">) => {
-    const newItem: ResourceItem = {
+  const addResourceToDb = async (sectionId: string, item: Omit<ResourceItem, "id" | "sectionId">) => {
+    const newItem: Omit<ResourceItem, "id"> = {
       ...item,
-      id: `${sectionId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
+      sectionId,
     };
+
+    const created = await $fetch<ResourceItem>("/api/resources", {
+      method: "POST",
+      body: newItem
+    });
 
     const current = userResources.value[sectionId] ?? [];
     userResources.value = {
       ...userResources.value,
-      [sectionId]: [...current, newItem]
+      [sectionId]: [...current, created],
     };
   };
 
-  const removeResource = (sectionId: string, itemId: string) => {
+  const removeResourceFromDb = async (sectionId: string, itemId: string) => {
+    await $fetch(`/api/resources/${itemId}`, {
+      method: "DELETE",
+    });
+
     const current = userResources.value[sectionId] ?? [];
     userResources.value = {
       ...userResources.value,
-      [sectionId]: current.filter((item) => item.id !== itemId)
+      [sectionId]: current.filter((item: ResourceItem) => item.id !== itemId),
     };
   };
 
-  onMounted(() => {
-    loadFromStorage();
-  });
-
-  watch(userResources, () => persistResources(), { deep: true });
+  // Debounced versions of the functions
+  const debouncedAddResource = debounce(addResourceToDb, 500);
+  const debouncedRemoveResource = debounce(removeResourceFromDb, 500);
 
   return {
     userResources,
-    addResource,
-    removeResource
+    addResource: debouncedAddResource,
+    removeResource: debouncedRemoveResource
   };
 };

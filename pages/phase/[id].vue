@@ -7,7 +7,7 @@ import type { RoadmapPhase, RoadmapTask } from "~/types/roadmap";
 
 const route = useRoute();
 const phaseId = route.params.id as string;
-const { progress, notes } = useProgress();
+const { progress, notes } = await useProgress();
 
 const phase = computed<RoadmapPhase | undefined>(() =>
   roadmap.phases.find((p: RoadmapPhase) => p.id === phaseId)
