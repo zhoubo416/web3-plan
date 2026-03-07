@@ -573,7 +573,7 @@ const updateTags = (sectionId: string, value: string) => {
             </div>
           </div>
           <div class="resource-list">
-            <div v-for="t in phase.tasks" :key="t.id" v-if="notes[t.id]">
+            <div v-for="t in phase.tasks.filter(task => task && notes[task.id])" :key="t.id">
               <p class="tag">{{ t.title }}</p>
               <p style="margin: 6px 0 0; color: var(--muted)">{{ notes[t.id] }}</p>
             </div>

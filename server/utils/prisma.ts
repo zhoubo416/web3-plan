@@ -1,4 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client"; // 导入类型
+import pkg from "@prisma/client";
+const { PrismaClient: PrismaClientValue } = pkg; // 导入值并重命名
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
@@ -16,13 +18,13 @@ const pool = new Pool({
 const adapter = new PrismaPg(pool);
 
 if (process.env.NODE_ENV === "production") {
-  prisma = new PrismaClient({
+  prisma = new PrismaClientValue({
     adapter,
     log: ['query', 'info', 'warn', 'error'],
   });
 } else {
   if (!global.prisma) {
-    global.prisma = new PrismaClient({
+    global.prisma = new PrismaClientValue({
       adapter,
       log: ['query', 'info', 'warn', 'error'],
     });
