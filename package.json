@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
-    "preview": "nuxt preview"
+    "preview": "nuxt preview",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@nuxt/ui": "^2.16.0",
